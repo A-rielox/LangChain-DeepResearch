@@ -22,7 +22,7 @@ from deep_research_from_scratch.prompts import summarize_webpage_prompt
 
 def get_today_str() -> str:
     """Get current date in a human-readable format."""
-    return datetime.now().strftime("%a %b %-d, %Y")
+    return datetime.now().strftime("%a %b %d, %Y")
 
 def get_current_dir() -> Path:
     """Get the current directory of the module.
@@ -39,7 +39,7 @@ def get_current_dir() -> Path:
 
 # ===== CONFIGURATION =====
 
-summarization_model = init_chat_model(model="openai:gpt-4.1-mini")
+summarization_model = init_chat_model(model="openai:deepseek-chat")
 tavily_client = TavilyClient()
 
 # ===== SEARCH FUNCTIONS =====
@@ -86,7 +86,8 @@ def summarize_webpage_content(webpage_content: str) -> str:
     """
     try:
         # Set up structured output model for summarization
-        structured_model = summarization_model.with_structured_output(Summary)
+        # structured_model = summarization_model.with_structured_output(Summary)
+        structured_model = summarization_model.with_structured_output(Summary, method="function_calling") # 👀👀👀✨ p' poder usar deepseek
 
         # Generate summary
         summary = structured_model.invoke([

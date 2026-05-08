@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LangGraph: Research Agent Phase - Flowchart Interactivo</title>
+    <!-- Mermaid.js -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <!-- D3.js for Pan & Zoom -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --tooltip-bg: #111111;
+            --tooltip-text: #ffffff;
+            --accent-color: #2e7d32; /* Verde para Research */
+            --code-text: #00ffff;
+            --bold-text: #ffcc00;
+            --header-bg: #ffffff;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+        }
+
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        #header {
+            padding: 12px 24px;
+            background: var(--header-bg);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: #1a1a1a;
+            font-weight: 700;
+        }
+
+        #controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            padding: 8px 14px;
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(46,125,50,0.2);
+        }
+
+        .btn:hover {
+            background-color: #1b5e20;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(46,125,50,0.3);
+        }
+
+        #graph-container {
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            background-color: white;
+            overflow: hidden;
+        }
+
+        #graph-container:active {
+            cursor: grabbing;
+        }
+
+        #tooltip {
+            position: fixed;
+            background-color: var(--tooltip-bg);
+            color: var(--tooltip-text);
+            padding: 20px;
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.6;
+            max-width: 550px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 9999;
+            white-space: pre-wrap;
+            border: 1px solid #444;
+        }
+
+        #tooltip.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #tooltip h3 {
+            margin: 0 0 15px 0;
+            border-bottom: 2px solid #00ffff;
+            padding-bottom: 10px;
+            color: #4dabff;
+            font-size: 1.2rem;
+            font-weight: 700;
+        }
+
+        #tooltip code {
+            background-color: #222;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-family: 'Fira Code', 'Consolas', monospace;
+            color: var(--code-text);
+            font-weight: 600;
+        }
+
+        #tooltip b {
+            color: var(--bold-text);
+        }
+
+        #tooltip pre {
+            background-color: #000;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 15px 0;
+            font-family: 'Fira Code', 'Consolas', monospace;
+            font-size: 13px;
+            border: 1px solid #333;
+            color: #d1d1d1;
+        }
+
+        .node:hover rect, .node:hover circle, .node:hover polygon {
+            filter: drop-shadow(0 0 8px rgba(46,125,50,0.6));
+            stroke-width: 3px !important;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="header">
+        <h1>LangGraph Architecture: Research Agent Phase</h1>
+        <div id="controls">
+            <button class="btn" id="btn-increase-text">Aumentar Texto</button>
+            <button class="btn" id="btn-decrease-text">Disminuir Texto</button>
+            <button class="btn" id="btn-reset">Reset Zoom</button>
+        </div>
+    </div>
+    <div id="graph-container"></div>
+    <div id="tooltip"></div>
+</div>
+
+<script>
+    const container = document.getElementById('graph-container');
+    const tooltipEl = document.getElementById('tooltip');
+
+    // PILAR 1: DICCIONARIO DE DATOS (Nivel de Detalle Extremo)
+    const nodeData = {
+        "START": {
+            title: "ENTRY POINT: START (Inicio)",
+            content: "<b>Qué pasa en el código:</b>\nEl agente recibe el control desde el supervisor con el <code>research_brief</code> como contexto inicial.\n\n<b>Estado (State):</b>\nSe inicializa <code>ResearcherState</code>. La variable <code>researcher_messages</code> recibe la instrucción del supervisor. <code>compressed_research</code> y <code>raw_notes</code> están vacíos.\n\n<b>Contexto:</b> Inicio del bucle de investigación autónoma."
+        },
+        "llm_call": {
+            title: "NODE: llm_call (Razonamiento Estratégico)",
+            content: "<b>Qué pasa en el código:</b>\nInvoca a Claude 3.5 Sonnet para decidir los siguientes pasos de investigación.\n\n<b>Lógica literal:</b>\n<pre>model = ChatAnthropic(model=\"claude-3-5-sonnet-20241022\")\ntools = [tavily_search, think_tool]\nllm_with_tools = model.bind_tools(tools)\n\nresponse = llm_with_tools.invoke([\n    SystemMessage(content=research_agent_prompt),\n    *state[\"researcher_messages\"]\n])</pre>\n\n<b>Estado (State):</b>\nActualiza <code>researcher_messages</code> añadiendo la respuesta del AI (<code>AIMessage</code>). Si el LLM decide usar herramientas, este mensaje contendrá <code>tool_calls</code>.\n\n<b>Decisión:</b> Determina si necesita buscar más (herramientas) o si ya puede sintetizar."
+        },
+        "tool_node": {
+            title: "NODE: tool_node (Ejecución de Herramientas)",
+            content: "<b>Qué pasa en el código:</b>\nEjecuta las herramientas solicitadas por el LLM en el paso anterior.\n\n<b>Herramientas Disponibles:</b>\n1. <code>tavily_search</code>: Búsqueda web y extracción de contenido.\n2. <code>think_tool</code>: Registro de razonamientos internos.\n\n<b>Lógica literal:</b>\n<pre>for tool_call in ai_message.tool_calls:\n    tool = tools_by_name[tool_call[\"name\"]]\n    observation = tool.invoke(tool_call[\"args\"])\n    # Se añade a la lista de mensajes</pre>\n\n<b>Estado (State):</b>\nAñade múltiples <code>ToolMessage</code> a <code>researcher_messages</code>, permitiendo al LLM ver los resultados en la siguiente iteración."
+        },
+        "Decision": {
+            title: "DECISION: ¿Requiere más información?",
+            content: "<b>Lógica de Enrutamiento (should_continue):</b>\nInspecciona el último mensaje de <code>researcher_messages</code>.\n\n<b>Criterios:</b>\n- <b>SI (tool_calls):</b> El LLM generó una petición de herramienta. El flujo va a <code>tool_node</code>.\n- <b>NO (Respuesta final):</b> El LLM ha completado la investigación. El flujo va a <code>compress_research</code>."
+        },
+        "compress": {
+            title: "NODE: compress_research (Sintetización Final)",
+            content: "<b>Qué pasa en el código:</b>\nToma toda la trayectoria de investigación y genera un informe estructurado.\n\n<b>Lógica literal:</b>\n<pre>compression_model = ChatOpenAI(model=\"gpt-4o\")\nsummary = compression_model.invoke([\n    SystemMessage(content=compress_research_system_prompt),\n    HumanMessage(content=format_research_history(state[\"researcher_messages\"]))\n])</pre>\n\n<b>Estado (State):</b>\n- <code>compressed_research</code>: Se llena con el string del resumen final.\n- <code>raw_notes</code>: Acumula todos los resultados de herramientas como soporte.\n\n<b>Retorno:</b> El estado final consolidado para ser devuelto al Supervisor."
+        },
+        "END": {
+            title: "EXIT POINT: END (Fin de Investigación)",
+            content: "<b>Qué pasa:</b>\nEl flujo de trabajo del agente de investigación termina. El control (y los resultados) vuelven al nodo Supervisor del grafo principal."
+        }
+    };
+
+    // PILAR 2: CÓDIGO MERMAID
+    const mermaidSource = `
+graph TD
+    START((START)):::start_end -->|"Input: Research Brief"| llm_call[llm_call]
+    
+    llm_call --> check{¿Info Suficiente?}:::decision
+    
+    check -->|"| tool_calls existentes |"| tool_node[tool_node]
+    
+    tool_node -->|"Update: researcher_messages"| llm_call
+    
+    check -->|"| No hay tool_calls |"| compress[compress_research]
+    
+    compress -->|"Update: compressed_research, raw_notes"| END((END)):::start_end
+    
+    classDef start_end fill:#ffffff,stroke:#000,stroke-width:2px;
+    classDef node_logic fill:#ffffff,stroke:#000,stroke-width:1px;
+    classDef decision fill:#ffffff,stroke:#000,stroke-width:2px;
+    `;
+
+    // VARIABLES DE ESTADO
+    let currentFontSize = 16;
+    let zoomBehavior;
+    let svgGroup;
+    let currentTransform = null;
+    let hideTimeout;
+
+    const mermaidConfig = {
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: 'base',
+        themeVariables: {
+            primaryColor: '#ffffff',
+            primaryTextColor: '#000000',
+            primaryBorderColor: '#000000',
+            lineColor: '#000000',
+            secondaryColor: '#ffffff',
+            tertiaryColor: '#ffffff',
+            nodeBorder: '#000000',
+            mainBkg: '#ffffff',
+            nodeTextColor: '#000000',
+            edgeLabelBackground: '#ffffff'
+        },
+        flowchart: { useMaxWidth: false, htmlLabels: true, curve: 'basis' }
+    };
+
+    async function renderGraph() {
+        const oldSvg = container.querySelector("svg");
+        if (oldSvg) currentTransform = d3.zoomTransform(oldSvg);
+
+        container.innerHTML = '';
+        const renderId = "mermaid-svg-" + Date.now();
+        
+        mermaid.initialize({
+            ...mermaidConfig,
+            themeVariables: { ...mermaidConfig.themeVariables, fontSize: currentFontSize + 'px' }
+        });
+
+        const { svg } = await mermaid.render(renderId, mermaidSource);
+        container.insertAdjacentHTML('beforeend', svg);
+        
+        const svgElement = container.querySelector('svg');
+        svgElement.removeAttribute('width');
+        svgElement.removeAttribute('height');
+        svgElement.style.width = '100%';
+        svgElement.style.height = '100%';
+
+        setTimeout(() => {
+            initZoom(svgElement);
+            attachInteractivity();
+        }, 50);
+    }
+
+    function initZoom(svgElement) {
+        const d3Svg = d3.select(svgElement);
+        svgGroup = d3Svg.select('g');
+        
+        zoomBehavior = d3.zoom()
+            .scaleExtent([0.1, 10])
+            .on('zoom', (event) => svgGroup.attr('transform', event.transform));
+
+        d3Svg.call(zoomBehavior);
+        
+        if (currentTransform) {
+            d3Svg.call(zoomBehavior.transform, currentTransform);
+        } else {
+            const viewBox = svgElement.viewBox.baseVal;
+            const width = viewBox.width || 800;
+            const height = viewBox.height || 600;
+            const fullWidth = container.clientWidth;
+            const fullHeight = container.clientHeight;
+            
+            const initialScale = Math.min(fullWidth / width, fullHeight / height) * 0.8;
+            const transform = d3.zoomIdentity
+                .translate(fullWidth / 2 - initialScale * (viewBox.x + width / 2), fullHeight / 2 - initialScale * (viewBox.y + height / 2))
+                .scale(initialScale);
+            d3Svg.call(zoomBehavior.transform, transform);
+        }
+    }
+
+    function attachInteractivity() {
+        container.onmouseover = (e) => {
+            const node = e.target.closest('.node');
+            if (node) {
+                clearTimeout(hideTimeout);
+                const id = getCleanId(node.id);
+                if (id && nodeData[id]) showTooltip(node, nodeData[id]);
+            }
+        };
+
+        container.onmouseout = (e) => {
+            if (e.target.closest('.node')) {
+                hideTimeout = setTimeout(() => {
+                    tooltipEl.classList.remove('visible');
+                }, 400); 
+            }
+        };
+
+        tooltipEl.onmouseenter = () => clearTimeout(hideTimeout);
+        tooltipEl.onmouseleave = () => tooltipEl.classList.remove('visible');
+        
+        container.onclick = (e) => {
+            const node = e.target.closest('.node');
+            if (node) {
+                const id = getCleanId(node.id);
+                if (id && nodeData[id]) showTooltip(node, nodeData[id]);
+            }
+        };
+    }
+
+    function getCleanId(nodeId) {
+        const match = nodeId.match(/flowchart-(.*?)-[0-9]+/);
+        let id = match ? match[1] : nodeId;
+        
+        if (id.includes('START')) return 'START';
+        if (id.includes('llm_call')) return 'llm_call';
+        if (id.includes('tool_node')) return 'tool_node';
+        if (id.includes('check')) return 'Decision';
+        if (id.includes('compress')) return 'compress';
+        if (id.includes('END')) return 'END';
+        
+        return Object.keys(nodeData).find(key => nodeId.includes(key)) || id;
+    }
+
+    function showTooltip(nodeElement, data) {
+        tooltipEl.innerHTML = `<h3>${data.title}</h3><div>${data.content}</div>`;
+        tooltipEl.classList.add('visible');
+
+        const rect = nodeElement.getBoundingClientRect();
+        const tooltipRect = tooltipEl.getBoundingClientRect();
+        
+        let top = rect.bottom + 15;
+        let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
+
+        if (left + tooltipRect.width > window.innerWidth - 20) {
+            left = window.innerWidth - tooltipRect.width - 20;
+        }
+        if (left < 20) left = 20;
+
+        if (top + tooltipRect.height > window.innerHeight - 20) {
+            top = rect.top - tooltipRect.height - 15;
+        }
+        if (top < 20) top = 20;
+
+        tooltipEl.style.top = top + 'px';
+        tooltipEl.style.left = left + 'px';
+    }
+
+    document.getElementById('btn-increase-text').onclick = () => {
+        currentFontSize += 2;
+        renderGraph();
+    };
+    
+    document.getElementById('btn-decrease-text').onclick = () => {
+        if (currentFontSize > 8) {
+            currentFontSize -= 2;
+            renderGraph();
+        }
+    };
+    
+    document.getElementById('btn-reset').onclick = () => {
+        currentTransform = null;
+        renderGraph();
+    };
+
+    window.onload = renderGraph;
+    window.onresize = () => renderGraph();
+</script>
+</body>
+</html>

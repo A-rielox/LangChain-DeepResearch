@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LangGraph: Ambient Agent - Flowchart Interactivo (v3.1 - Zoom Persistence)</title>
+    <!-- Mermaid.js -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <!-- D3.js for Pan & Zoom -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --tooltip-bg: #111111;
+            --tooltip-text: #ffffff;
+            --accent-color: #007bff;
+            --code-text: #00ffff;
+            --bold-text: #ffcc00;
+            --header-bg: #ffffff;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+        }
+
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        #header {
+            padding: 12px 24px;
+            background: var(--header-bg);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: #1a1a1a;
+            font-weight: 700;
+        }
+
+        #controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            padding: 8px 14px;
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(0,123,255,0.2);
+        }
+
+        .btn:hover {
+            background-color: #0056b3;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(0,123,255,0.3);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        #graph-container {
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            background-color: white;
+            overflow: hidden;
+        }
+
+        #graph-container:active {
+            cursor: grabbing;
+        }
+
+        /* Tooltip Styles */
+        #tooltip {
+            position: fixed;
+            background-color: var(--tooltip-bg);
+            color: var(--tooltip-text);
+            padding: 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            line-height: 1.6;
+            max-width: 480px;
+            max-height: 70vh;
+            overflow-y: auto;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 9999;
+            white-space: pre-wrap;
+            border: 1px solid #333;
+        }
+
+        #tooltip.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #tooltip h3 {
+            margin: 0 0 12px 0;
+            border-bottom: 2px solid #444;
+            padding-bottom: 8px;
+            color: #4dabff;
+            font-size: 1.1rem;
+        }
+
+        #tooltip code {
+            background-color: #222;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Fira Code', 'Consolas', monospace;
+            color: var(--code-text);
+            font-weight: 600;
+        }
+
+        #tooltip b {
+            color: var(--bold-text);
+        }
+
+        #tooltip pre {
+            background-color: #000;
+            padding: 12px;
+            border-radius: 6px;
+            overflow-x: auto;
+            margin: 12px 0;
+            font-family: 'Fira Code', 'Consolas', monospace;
+            font-size: 12px;
+            border: 1px solid #222;
+        }
+
+        /* Node Hover Effects */
+        .node:hover rect, .node:hover circle, .node:hover polygon, .node:hover path {
+            filter: drop-shadow(0 0 5px rgba(0,123,255,0.5));
+            stroke-width: 4px !important;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="header">
+        <h1>LangGraph: Ambient Agent - Flowchart Interactivo</h1>
+        <div id="controls">
+            <button class="btn" id="btn-increase-text">Aumentar Texto</button>
+            <button class="btn" id="btn-decrease-text">Disminuir Texto</button>
+            <button class="btn" id="btn-reset">Reset Zoom</button>
+        </div>
+    </div>
+    <div id="graph-container"></div>
+    <div id="tooltip"></div>
+</div>
+
+<script>
+    // 1. Mermaid Configuration (High Contrast)
+    let currentFontSize = 16;
+    const mermaidConfig = {
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: 'base',
+        themeVariables: {
+            fontSize: currentFontSize + 'px',
+            primaryColor: '#ffffff',
+            primaryTextColor: '#000000',
+            primaryBorderColor: '#000000',
+            lineColor: '#000000',
+            secondaryColor: '#f4f4f4',
+            tertiaryColor: '#ffffff',
+            nodeBorder: '#000000',
+            mainBkg: '#ffffff',
+            nodeTextColor: '#000000',
+            titleColor: '#000000',
+            edgeLabelBackground: '#ffffff',
+            clusterBkg: '#f9f9f9',
+            clusterBorder: '#333333'
+        },
+        flowchart: {
+            useMaxWidth: false,
+            htmlLabels: false,
+            curve: 'basis'
+        }
+    };
+
+    // 2. Data Dictionary (Mapped strictly to 'detalle-laboratorio-04')
+    const nodeData = {
+        "Start": {
+            title: "1. __start__ (El Origen)",
+            content: "<b>Qué pasa en el código:</b> Se inicia la ejecución mediante <code>graph.stream({\"email_input\": email_data}, config=...)</code>.\n\n<b>Estado (State):</b> Se inicializa el objeto <code>State</code>. La llave <code>email_input</code> se llena con los datos del correo. La lista <code>messages</code> comienza vacía."
+        },
+        "TR": {
+            title: "2. triage_router (El Enrutador de Decisiones)",
+            content: "<b>Función:</b> Analiza el correo y decide el destino inicial.\n\n<b>Lógica:</b>\n1. Extrae los datos de <code>state[\"email_input\"]</code>.\n2. Invoca al LLM (<code>llm_router</code>) con el <code>triage_system_prompt</code> y el contenido del correo.\n3. El LLM clasifica el correo en una de tres categorías: <code>ignore</code>, <code>respond</code>, o <code>notify</code>.\n\n<b>Evolución del State:</b>\n- <b>Si decide ignore:</b> Actualiza <code>classification_decision</code> a \"ignore\" y finaliza el flujo (<code>goto = END</code>).\n- <b>Si decide respond:</b> Actualiza <code>classification_decision</code> a \"respond\" e inyecta el primer mensaje: <i>\"Respond to the email: [email_markdown]\"</i>. El flujo se dirige a <code>response_agent</code>.\n- <b>Si decide notify:</b> Actualiza <code>classification_decision</code> a \"notify\" y dirige el flujo al nodo de pausa: <code>triage_interrupt_handler</code>."
+        },
+        "TIH": {
+            title: "3. triage_interrupt_handler (La Trampa / Pausa de Triaje)",
+            content: "<b>Función:</b> Es el primer punto de control humano. Pausa el flujo si el sistema cree que solo debe notificar al usuario.\n\n<b>Lógica Clave:</b>\n1. Prepara un objeto <code>request</code> con el contenido del email en Markdown.\n2. Configura los botones: permite <code>ignore</code> y <code>respond</code> (como feedback), pero no <code>edit</code> ni <code>accept</code> ya que aquí no hay herramientas en juego todavía.\n3. Ejecuta <code>response = interrupt([request])[0]</code>.\n\n<b>Punto de Interrupción:</b> En este punto, <b>el hilo se congela</b> y se guarda en el checkpointer. La ejecución de la función de Python se detiene exactamente aquí."
+        },
+        "UI1": {
+            title: "4. Intervención Humana (Triage)",
+            content: "<b>Qué pasa:</b> El usuario abre la interfaz de <b>Agent Inbox</b>. Ve el correo y el título \"Email Assistant: notify\". El usuario toma una decisión física (clic)."
+        },
+        "TIH_Ignore": {
+            title: "5a. Termina el flujo (ignore)",
+            content: "<b>Reanudación (El Retorno de la UI):</b>\nCuando el usuario responde, el grafo se \"descongela\" y la variable <code>response</code> recibe el valor enviado desde la UI.\n\n<b>Lógica:</b> Si el usuario eligió ignorar, el código establece <code>goto = END</code>."
+        },
+        "TIH_Resp": {
+            title: "5b. Continúa al Agente (response)",
+            content: "<b>Reanudación (El Retorno de la UI):</b>\n<b>Lógica:</b> Si el usuario escribió algo (feedback), el código crea un nuevo mensaje: <i>\"User wants to reply... Feedback: [texto_usuario]\"</i> y lo añade a <code>messages</code>.\n\n<b>Resultado:</b> Establece <code>goto = \"response_agent\"</code>. Se retorna un objeto <code>Command(goto=goto, update={\"messages\": messages})</code>."
+        },
+        "RA_Start": {
+            title: "6. Inicia Sub-Graph: response_agent (El Traspaso)",
+            content: "<b>Qué pasa:</b> El sub-grafo toma el control. Hereda todo el <code>State</code> acumulado (correo original + decisión + historial de mensajes con feedback si hubo)."
+        },
+        "LLM": {
+            title: "7. llm_call (El Cerebro Evaluando)",
+            content: "<b>Función:</b> El LLM decide qué herramientas usar basándose en el historial.\n\n<b>Lógica:</b>\n1. Se invoca a <code>llm_with_tools</code> (configurado con herramientas como <code>write_email</code>, <code>schedule_meeting</code>, etc.).\n2. Se le pasa el sistema de prompts del agente (<code>agent_system_prompt_hitl</code>) que contiene las instrucciones de comportamiento y preferencias del usuario.\n3. El LLM devuelve un <code>AIMessage</code> que contiene una lista de <code>tool_calls</code> (intenciones de usar herramientas).\n\n<b>Estado:</b> LangGraph añade automáticamente este <code>AIMessage</code> al historial de <code>messages</code>."
+        },
+        "Check": {
+            title: "8. should_continue? (El Policía de Tránsito)",
+            content: "<b>Tipo:</b> Borde Condicional (Conditional Edge).\n\n<b>Lógica:</b> Lee el último mensaje en <code>state[\"messages\"]</code>.\n- <b>Si llamó a la herramienta 'Done':</b> Significa que el agente terminó su tarea. Dirige a <code>END</code> (Nodo 15).\n- <b>Si hay cualquier otra herramienta:</b> Dirige a <code>interrupt_handler</code> (Nodo 9) para evaluar la seguridad de la ejecución."
+        },
+        "IH": {
+            title: "9. interrupt_handler",
+            content: "<b>Función:</b> Este es el nodo más complejo. Itera sobre cada herramienta que el LLM quiere usar y decide si pausar o no.\n\n<b>Lógica:</b>\n1. Define <code>hitl_tools = [\"write_email\", \"schedule_meeting\", \"Question\"]</code>.\n2. Inicia una lista vacía <code>result = []</code> para acumular los resultados."
+        },
+        "EsHITL": {
+            title: "10. ¿Es herramienta HITL?",
+            content: "<b>Evaluación:</b> Se comprueba si la herramienta actual está en la lista de herramientas 'peligrosas' que requieren aprobación humana."
+        },
+        "ExecDirect": {
+            title: "11. Ejecución Directa (No es HITL)",
+            content: "<b>Qué pasa:</b> Si la herramienta es, por ejemplo, <code>check_calendar_availability</code> (solo lectura), se ejecuta inmediatamente usando <code>tool.invoke()</code>.\n\n<b>Resultado:</b> Se añade un <code>ToolMessage</code> a la lista <code>result</code> con el resultado de la consulta. ¡Cero pausas!"
+        },
+        "UI2": {
+            title: "12. Intervención Humana (Tools) - La Segunda Pausa",
+            content: "<b>Qué pasa:</b> Si la herramienta está en la lista \"peligrosa\" (HITL):\n1. Prepara el <code>request</code> para Agent Inbox, configurando permisos específicos.\n2. Incluye el draft (borrador) generado por el agente en la descripción.\n3. Ejecuta <code>response = interrupt([request])[0]</code>. El grafo se vuelve a congelar esperando aprobación humana."
+        },
+        "IH_Exec": {
+            title: "13a. Ejecuta la herramienta (Camino accept y edit)",
+            content: "<b>El Corazón del HITL:</b> Una vez que el usuario responde en la UI, el código evalúa <code>response[\"type\"]</code>.\n\n- <b>Accept:</b> Se ejecuta <code>tool.invoke()</code> con los argumentos originales del LLM. Se guarda el resultado en un <code>ToolMessage</code>.\n- <b>Edit (El truco maestro del código):</b> El usuario cambió el borrador desde la interfaz. El código hace una cirugía compleja: saca una copia del último mensaje de la IA (<code>ai_message.model_copy()</code>), le borra el <code>tool_call</code> viejo y le inyecta un <code>tool_call</code> nuevo con tus cambios. Luego, ejecuta <code>tool.invoke(edited_args)</code>."
+        },
+        "IH_Ignore": {
+            title: "13b. NO ejecuta la herramienta (Camino ignore)",
+            content: "<b>Qué pasa:</b> No se llama a la herramienta. Si el usuario apretó \"Ignore\", nunca se llama a <code>tool.invoke()</code>.\n\n<b>Evolución:</b> El código simplemente añade un mensaje ficticio engañando al LLM: <code>{\"role\": \"tool\", \"content\": \"User ignored this... end the workflow.\"}</code>. Cambia la brújula: <code>goto = END</code>."
+        },
+        "IH_Resp": {
+            title: "13c. NO ejecuta la herramienta (Camino response/Feedback)",
+            content: "<b>Qué pasa:</b> No se ejecuta la herramienta. Se añade un mensaje con el feedback del usuario: <i>\"User gave feedback: [texto]\"</i>.\n\n<b>Brújula:</b> Se mantiene apuntando a <code>goto = \"llm_call\"</code> para que el LLM lea el feedback y genere una mejor propuesta en el siguiente turno."
+        },
+        "UpdateMsgs": {
+            title: "14. Actualiza messages y Cierra el Ciclo",
+            content: "<b>Qué pasa:</b> Al terminar el ciclo de herramientas, el nodo retorna <code>Command(goto=goto, update={\"messages\": result})</code>.\n\n<b>Impacto:</b> Los nuevos mensajes (resultados de herramientas o feedback) se inyectan en el historial global. Si el destino es <code>llm_call</code>, el agente vuelve a procesar todo el historial actualizado."
+        },
+        "RA_End": {
+            title: "15. __end__ (Agente)",
+            content: "<b>Qué pasa en el código:</b> Llegamos aquí si el LLM usó la herramienta \"Done\".\n\n<b>Estado:</b> El sub-grafo termina su ejecución. Su State final se devuelve al grafo padre, el cual también llega a su fin (Nodo 16 del diagrama principal)."
+        },
+        "End": {
+            title: "16. __end__ (Principal)",
+            content: "<b>Punto Final:</b> El flujo termina, devolviendo el control al usuario o al sistema de persistencia. Se cierra el circuito completo."
+        }
+    };
+
+    const mermaidSource = `
+graph TD
+  Start(("1. __start__")) -->|"Recibe: email_input"| TR["2. triage_router"]
+
+  TR -->|"Decision: 'ignore' <br> Update: classification_decision"| End(("16. __end__ (Principal)"))
+  TR -->|"Decision: 'notify' <br> Update: classification_decision"| TIH["3. triage_interrupt_handler"]
+  TR -->|"Decision: 'respond' <br> Update: classification_decision <br> Añade instrucción a messages"| RA_Start[["6. Inicia Sub-Graph: response_agent"]]
+
+  TIH -.->|"INTERRUPT() <br> El grafo se pausa esperando al Agent Inbox"| UI1(("4. Intervención <br> Humana (Triage)"))
+  UI1 -.->|"User elige: 'ignore'"| TIH_Ignore["5a. Termina el flujo"]
+  UI1 -.->|"User elige: 'response' <br> + escribe feedback"| TIH_Resp["5b. Continúa al Agente <br> Update: messages (Agrega feedback)"]
+
+  TIH_Ignore --> End
+  TIH_Resp --> RA_Start
+
+  subgraph response_agent [Sub-Graph: response_agent]
+    RA_Start --> LLM["7. llm_call"]
+    LLM -->|"Invoca al LLM con tools <br> Update: messages (añade tool_calls)"| Check{"8. should_continue?"}
+
+    Check -->|"Si la herramienta llamada es 'Done'"| RA_End(("15. __end__ (Agente)"))
+    Check -->|"Si hay herramientas pendientes"| IH["9. interrupt_handler"]
+
+    IH -->|"Evalúa: ¿Es herramienta HITL? <br> (write_email, schedule_meeting, Question)"| EsHITL{"10. Sí o No"}
+
+    EsHITL -->|"No <br> (Ej. check_calendar_availability)"| ExecDirect["11. Ejecuta tool directo"]
+    EsHITL -->|"Sí <br> INTERRUPT()"| UI2(("12. Intervención Humana <br> (Tools)"))
+
+    UI2 -.->|"User elige: 'accept' <br> o 'edit'"| IH_Exec["13a. Ejecuta la herramienta <br> (con argumentos originales o editados)"]
+    UI2 -.->|"User elige: 'ignore'"| IH_Ignore["13b. NO ejecuta la herramienta <br> Añade instrucción de terminar (goto = END)"]
+    UI2 -.->|"User elige: 'response'"| IH_Resp["13c. NO ejecuta la herramienta <br> Añade feedback del usuario"]
+
+    ExecDirect --> UpdateMsgs["14. Update: messages <br> (Añade el resultado de la herramienta o el feedback)"]
+    IH_Exec --> UpdateMsgs
+    IH_Resp --> UpdateMsgs
+    IH_Ignore --> UpdateMsgs
+
+    UpdateMsgs -.->|"Si goto = END (por 'ignore')"| RA_End
+    UpdateMsgs -->|"Si goto = 'llm_call' (default)"| LLM
+  end
+
+  RA_End --> End
+    `;
+
+    // 4. Main Rendering Logic
+    const container = document.getElementById('graph-container');
+    const tooltip = document.getElementById('tooltip');
+    
+    // REGLA 1: Variables globales para retención de estado
+    let zoomBehavior;
+    let svgGroup;
+    let currentTransform = null; 
+    let hideTimeout;
+
+    async function renderGraph() {
+        // REGLA 2: Guardar el estado del zoom actual antes de limpiar
+        const oldSvg = container.querySelector("svg");
+        if (oldSvg) {
+            currentTransform = d3.zoomTransform(oldSvg);
+        }
+
+        container.innerHTML = '';
+        const renderId = "mermaid-svg-" + Date.now();
+        
+        mermaid.initialize({
+            ...mermaidConfig,
+            themeVariables: { 
+                ...mermaidConfig.themeVariables,
+                fontSize: currentFontSize + 'px' 
+            }
+        });
+
+        const { svg } = await mermaid.render(renderId, mermaidSource);
+        container.insertAdjacentHTML('beforeend', svg);
+        
+        const svgElement = container.querySelector('svg');
+        svgElement.removeAttribute('width');
+        svgElement.removeAttribute('height');
+        svgElement.style.width = '100%';
+        svgElement.style.height = '100%';
+        svgElement.style.display = 'block';
+
+        setTimeout(() => {
+            initZoom(svgElement);
+            attachInteractivity();
+        }, 50);
+    }
+
+    function initZoom(svgElement) {
+        const d3Svg = d3.select(svgElement);
+        svgGroup = d3Svg.select('g');
+        
+        zoomBehavior = d3.zoom()
+            .scaleExtent([0.05, 12])
+            .on('zoom', (event) => {
+                svgGroup.attr('transform', event.transform);
+            });
+
+        d3Svg.call(zoomBehavior);
+        
+        // REGLA 3: Restaurar estado si existe, sino calcular centrado inicial
+        if (currentTransform) {
+            d3Svg.call(zoomBehavior.transform, currentTransform);
+        } else {
+            const viewBox = svgElement.viewBox.baseVal;
+            const width = viewBox.width || 800;
+            const height = viewBox.height || 600;
+            const midX = viewBox.x + width / 2;
+            const midY = viewBox.y + height / 2;
+            
+            const fullWidth = container.clientWidth;
+            const fullHeight = container.clientHeight;
+            
+            const initialScale = Math.min(fullWidth / width, fullHeight / height) * 0.9;
+            const transform = d3.zoomIdentity
+                .translate(fullWidth / 2 - initialScale * midX, fullHeight / 2 - initialScale * midY)
+                .scale(initialScale);
+                
+            d3Svg.call(zoomBehavior.transform, transform);
+        }
+    }
+
+    function attachInteractivity() {
+        const tooltipEl = document.getElementById('tooltip');
+        
+        container.onclick = (e) => {
+             const node = e.target.closest('.node');
+             if (node) {
+                 const id = getCleanId(node.id);
+                 if (nodeData[id]) showTooltip(node, nodeData[id]);
+             }
+        };
+
+        container.onmouseover = (e) => {
+            const node = e.target.closest('.node');
+            if (node) {
+                clearTimeout(hideTimeout);
+                const id = getCleanId(node.id);
+                if (id && nodeData[id]) showTooltip(node, nodeData[id]);
+            }
+        };
+
+        container.onmouseout = (e) => {
+            if (e.target.closest('.node')) {
+                hideTimeout = setTimeout(() => {
+                    tooltipEl.classList.remove('visible');
+                }, 300);
+            }
+        };
+
+        tooltipEl.onmouseenter = () => clearTimeout(hideTimeout);
+        tooltipEl.onmouseleave = () => tooltipEl.classList.remove('visible');
+    }
+
+    function getCleanId(nodeId) {
+        const match = nodeId.match(/flowchart-(.*?)-[0-9]+/);
+        let id = match ? match[1] : null;
+        if (!id || !nodeData[id]) {
+            id = Object.keys(nodeData).find(key => nodeId.includes(key));
+        }
+        return id;
+    }
+
+    function showTooltip(nodeElement, data) {
+        const tooltipEl = document.getElementById('tooltip');
+        tooltipEl.innerHTML = `<h3>${data.title}</h3><div>${data.content}</div>`;
+        tooltipEl.classList.add('visible');
+
+        const rect = nodeElement.getBoundingClientRect();
+        const tooltipRect = tooltipEl.getBoundingClientRect();
+        
+        let top = rect.bottom + 10;
+        let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
+
+        if (left + tooltipRect.width > window.innerWidth - 20) left = window.innerWidth - tooltipRect.width - 20;
+        if (left < 20) left = 20;
+        if (top + tooltipRect.height > window.innerHeight - 20) top = rect.top - tooltipRect.height - 10;
+        if (top < 20) top = 20;
+
+        tooltipEl.style.top = top + 'px';
+        tooltipEl.style.left = left + 'px';
+    }
+
+    // 5. Controls Logic
+    document.getElementById('btn-increase-text').addEventListener('click', () => {
+        currentFontSize += 2;
+        renderGraph();
+    });
+
+    document.getElementById('btn-decrease-text').addEventListener('click', () => {
+        if (currentFontSize > 8) {
+            currentFontSize -= 2;
+            renderGraph();
+        }
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+        const svgElement = container.querySelector('svg');
+        if (!svgElement || !zoomBehavior) return;
+
+        // REGLA 4: Limpiar memoria del zoom para permitir centrado
+        currentTransform = null;
+
+        const d3Svg = d3.select(svgElement);
+        const viewBox = svgElement.viewBox.baseVal;
+        const width = viewBox.width || 800;
+        const height = viewBox.height || 600;
+        const midX = viewBox.x + width / 2;
+        const midY = viewBox.y + height / 2;
+        
+        const fullWidth = container.clientWidth;
+        const fullHeight = container.clientHeight;
+        
+        const initialScale = Math.min(fullWidth / width, fullHeight / height) * 0.9;
+        const transform = d3.zoomIdentity
+            .translate(fullWidth / 2 - initialScale * midX, fullHeight / 2 - initialScale * midY)
+            .scale(initialScale);
+            
+        d3Svg.transition().duration(750).call(zoomBehavior.transform, transform);
+    });
+
+    window.addEventListener('load', renderGraph);
+    window.addEventListener('resize', () => {
+        const svgElement = container.querySelector('svg');
+        if (svgElement) initZoom(svgElement);
+    });
+</script>
+</body>
+</html>

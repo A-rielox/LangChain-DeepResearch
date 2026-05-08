@@ -1,0 +1,5 @@
+Uncaught ReferenceError: container is not defined
+    at initZoom (index-1-scoping.html:289:31)
+    at index-1-scoping.html:268:13Understand this error
+index-1-scoping.html:1 Unsafe attempt to load URL file:///D:/deeplearning-ai/LangGraph/deep_research/index-1-scoping.html from frame with URL file:///D:/deeplearning-ai/LangGraph/deep_research/index-1-scoping.html. 'file:' URLs are treated as unique security origins.
+Understand this error

@@ -13,7 +13,7 @@ from langgraph.graph import MessagesState
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 
-# ===== STATE DEFINITIONS =====
+# ==================== STATE DEFINITIONS ====================
 
 class AgentInputState(MessagesState):
     """Input state for the full agent - only contains messages from user input."""
@@ -39,7 +39,7 @@ class AgentState(MessagesState):
     # Final formatted research report
     final_report: str
 
-# ===== STRUCTURED OUTPUT SCHEMAS =====
+# ==================== STRUCTURED OUTPUT SCHEMAS ====================
 
 class ClarifyWithUser(BaseModel):
     """Schema for user clarification decision and questions."""

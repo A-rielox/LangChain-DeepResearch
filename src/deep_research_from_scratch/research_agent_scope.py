@@ -24,12 +24,12 @@ from deep_research_from_scratch.state_scope import AgentState, ClarifyWithUser, 
 
 def get_today_str() -> str:
     """Get current date in a human-readable format."""
-    return datetime.now().strftime("%a %b %-d, %Y")
+    return datetime.now().strftime("%a %b %#d, %Y")
 
 # ===== CONFIGURATION =====
 
 # Initialize model
-model = init_chat_model(model="openai:gpt-4.1", temperature=0.0)
+model = init_chat_model(model="openai:deepseek-chat", temperature=0.0)
 
 # ===== WORKFLOW NODES =====
 
@@ -41,7 +41,8 @@ def clarify_with_user(state: AgentState) -> Command[Literal["write_research_brie
     Routes to either research brief generation or ends with a clarification question.
     """
     # Set up structured output model
-    structured_output_model = model.with_structured_output(ClarifyWithUser)
+    # structured_output_model = model.with_structured_output(ClarifyWithUser)
+    structured_output_model = model.with_structured_output(ClarifyWithUser, method="function_calling") # 👀👀👀✨ p' poder usar deepseek
 
     # Invoke the model with clarification instructions
     response = structured_output_model.invoke([
@@ -71,7 +72,9 @@ def write_research_brief(state: AgentState):
     and contains all necessary details for effective research.
     """
     # Set up structured output model
-    structured_output_model = model.with_structured_output(ResearchQuestion)
+    # structured_output_model = model.with_structured_output(ResearchQuestion)
+    structured_output_model = model.with_structured_output(ResearchQuestion, method="function_calling") # 👀👀👀✨ p' poder usar deepseek
+
 
     # Generate research brief from conversation history
     response = structured_output_model.invoke([
@@ -102,3 +105,10 @@ deep_researcher_builder.add_edge("write_research_brief", END)
 
 # Compile the workflow
 scope_research = deep_researcher_builder.compile()
+
+
+# En el notebook, cuando hablan del "supervisor" (como en supervisor_messages), se refieren a un agente supervisor de IA (es decir, un LLM configurado para esa tarea), no a ti como usuario ni a una respuesta final directa.
+
+# Dentro del sistema de investigación con múltiples agentes (multi-agent research system) que se está construyendo, el código define explícitamente supervisor_messages como los "mensajes intercambiados con el agente supervisor para propósitos de coordinación".
+
+# Por ejemplo, una vez que el sistema entiende tu solicitud y crea un resumen de investigación (research brief), el código toma ese resumen y se lo envía a este agente supervisor para que empiece a coordinar el trabajo de los demás agentes.
